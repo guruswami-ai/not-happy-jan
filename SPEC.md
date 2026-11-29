@@ -225,6 +225,13 @@ blocking acceptance of this specification.
 | Mixer idle CPU | < 1% of one core (tick ≤ 8 Hz when silent) |
 | Disk growth | cache ≤300 clips; temp spool ≤80 files; logs capped (§8) |
 
+The latency budgets above are **end to end**: they cover writing the sentence, finding or synthesizing
+its clip, and handing it to the mixer, because a listener waits for all three. `nhj stats` therefore
+reports the ladder split into stages — `rewrite` (the phrase writer, which is an LLM round trip when
+`NHJ_DYNAMIC` is on), the rung's own work, and `render` (the synthesis round trip) — and a budget failure
+names the stage responsible rather than leaving the rung total to be guessed apart. Splitting the stages
+narrows what a budget means; it does not relax any ceiling above.
+
 ## 10. Packaging and dependencies
 
 - Wheel ships bundled config/hooks/characters/clips bank (`pyproject.toml`
