@@ -14,6 +14,7 @@ rung can be reached on purpose.
 from __future__ import annotations
 
 import io
+import time
 import wave
 from pathlib import Path
 
@@ -122,6 +123,38 @@ def test_a_chime_that_asked_and_got_nothing_is_recorded_as_silent(speakable, mon
                                      voice_mode="chime") is False
     row = _rows()[-1]
     assert row["outcome"] == "none" and "chime" in row["error"]
+
+
+# ---- the phrase writer, priced separately ----------------------------------
+def test_the_phrase_writer_is_timed_separately_from_the_rung_that_serves_it(speakable, monkeypatch):
+    """The writer runs before any rung is chosen, so its cost lands on whichever rung served the clip.
+
+    On smekalka that made a 0.5 ms cache read report as 566 ms. The sleep stands in for the HTTP round
+    trip `boganify.generate` makes when NHJ_DYNAMIC is on; the assertion is that the ladder can now tell
+    the two apart, not how long either one takes.
+    """
+    monkeypatch.setenv("TTS_ENGINE", "none")
+    monkeypatch.setattr(audio, "_CLIPS_ROOT", Path("/nonexistent-user-cache"))
+    real_delivery = Character.delivery
+
+    def slow_writer(self, *a, **k):
+        time.sleep(0.05)
+        return real_delivery(self, *a, **k)
+
+    monkeypatch.setattr(Character, "delivery", slow_writer)
+    assert audio.AudioAdapter().fire("err", "", Character.load("karren")) is True
+    row = _rows()[-1]
+    assert row["outcome"] == "bank"
+    assert row["rewrite_ms"] >= 45
+    assert row["ladder_ms"] >= row["rewrite_ms"]
+
+
+def test_a_chime_records_no_writer_because_it_never_reaches_one(speakable, monkeypatch):
+    """The chime branch returns before the character is asked for a line, so there is no writer to
+    time. Recording 0 ms there would be a measurement the code never made."""
+    monkeypatch.setattr("nhj.orchestration.play_chime", lambda: True)
+    assert audio.AudioAdapter().fire("ok", "done", Character.load("jan"), voice_mode="chime") is True
+    assert "rewrite_ms" not in _rows()[-1]
 
 
 # ---- failure paths: the counters that replace the log grep -----------------

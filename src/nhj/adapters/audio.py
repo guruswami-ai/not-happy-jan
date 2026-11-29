@@ -554,7 +554,8 @@ class AudioAdapter(NotificationAdapter):
         mixer's buffering downstream are not in the number.
         """
         t0 = time.perf_counter()
-        meter = {"rung": "none", "engine": "", "render_s": None, "path": "", "error": ""}
+        meter = {"rung": "none", "engine": "", "render_s": None, "rewrite_s": None,
+                 "path": "", "error": ""}
         try:
             return self._ladder(intent, message, character, vibe_level, meter, **kwargs)
         except Exception as e:
@@ -562,7 +563,8 @@ class AudioAdapter(NotificationAdapter):
             raise
         finally:
             stats.record_voice(meter["rung"], meter["engine"], time.perf_counter() - t0,
-                               render_s=meter["render_s"], path=meter["path"], error=meter["error"])
+                               render_s=meter["render_s"], rewrite_s=meter["rewrite_s"],
+                               path=meter["path"], error=meter["error"])
 
     def _ladder(self, intent: str, message: str, character: "Character", vibe_level: int,
                 meter: dict, **kwargs) -> bool:
@@ -599,7 +601,14 @@ class AudioAdapter(NotificationAdapter):
             from nhj import resources
             resources.debug(f"return-clip dispatch failed: {e}")
 
-        d = character.delivery(intent, message, literal=True) if literal else character.delivery(intent, message)
+        # Timed on its own, because with NHJ_DYNAMIC this is an LLM round trip (boganify.generate, 1-3
+        # requests) that runs before any rung is chosen. Without this number the whole rewrite is charged
+        # to whichever rung served the clip, and a 0.5 ms cache read prints as 566 ms. It stays inside the
+        # §9 window: time to first sound after Stop legitimately includes writing the sentence.
+        t_rewrite = time.perf_counter()
+        d = (character.delivery(intent, message, literal=True) if literal
+             else character.delivery(intent, message))
+        meter["rewrite_s"] = time.perf_counter() - t_rewrite
         voice, tts_text, variant = d.voice, d.text, d.band
         # Mention completions that were only chimed while other sessions were busy. Only when a
         # message will actually be spoken (a bare marker plays a bundled clip with no digest in

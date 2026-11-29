@@ -227,7 +227,8 @@ written, because a gate you believe is armed and is not is worse than no gate.
 one "voice latency" average would have been useless. Every `AudioAdapter` dispatch appends one record of
 the rung that actually served it — `bank`, `cache`, `synth`, `fallback` (generic words after a synthesis
 failure), `chime` or `none` — with the engine that served it (`qwen`, `audiocpp`, `os`, `piper`), the
-ladder's wall time, the synthesis round trip on its own, the clip size and, on failure, the reason.
+ladder's wall time, the phrase writer on its own, the synthesis round trip on its own, the clip size and,
+on failure, the reason.
 
 That last field is why the file exists: an unreachable TTS server or an out-of-VRAM `audio.cpp` used to
 survive only as a line in `worker.log`, findable by a human with a grep. Now they are a per-engine error
@@ -246,9 +247,37 @@ Two honesty notes, both printed by `nhj stats` as well as here:
 - `fallback` is not the same as a bank serve on a minimal install. One is the design working; the other is
   a degraded vibe where Jan spoke generic words instead of your message.
 
-Nothing in §9's voice figures has been measured on your hardware yet — `nhj stats` is what measures it.
-If p95 turns out to miss on a CPU-only host, the honest fix is to amend §9 to what the machine does, not
-to declare the code broken against a number nobody has ever timed.
+### What the stages actually cost
+
+`smekalka`, 2026-11-29, first numbers from a live host. The point of measuring them is that **the rung
+which looks slow is usually not the rung**:
+
+| stage | measured |
+|---|---|
+| cache serve (`cache_hit` → `stat` + 8-byte RIFF check) | **0.52 – 0.71 ms** |
+| hand-off (`submit_audio` spool write, mixer already running) | 0.3 ms |
+| same, when it must spawn the mixer first | 1.3 – 1.7 ms |
+| phrase writer (`character.delivery` → `boganify`), warm | ~306 ms |
+| phrase writer, first call in a fresh worker | ~1.8 s |
+
+So a `cache` rung that reads 566 ms is not a slow disk read — it is 0.5 ms of disk and ~565 ms of
+sentence-writing that happened *before* the rung was chosen. `nhj stats` records `rewrite_ms` per sample,
+prints it as its own column, gates it in the baseline, and appends the responsible stage to a budget
+failure. §9's ceiling still covers the whole thing: you cannot play a sentence that has not been written.
+
+Two things that cost time and are easy to miss:
+
+- **`NHJ_DYNAMIC` lives in the deployment's `.env`, not the service environment**, so `systemctl show` and
+  your own shell both report it unset while the worker has it on. It is `resources.load_env()` that sets
+  it, which means it is only visible in-process. `generate()` issues **1–3 requests per vibe** (a
+  `keeps_facts()` miss triggers `repair_line()` and a nudge re-fetch), each with
+  `NHJ_DYNAMIC_TIMEOUT` (default 8 s).
+- **The cache key includes the generated text**, so the same message re-spoken a minute later is a
+  different key and a new synthesis. "answered from disk" in `nhj stats` is exactly this ratio, and 33 %
+  on a real window is the writer working as designed, not a broken cache.
+
+If p95 turns out to miss on a CPU-only host, the honest fix is to amend §9 to what the machine does —
+naming the stage that misses — rather than declaring the code broken against a number nobody has timed.
 
 ---
 

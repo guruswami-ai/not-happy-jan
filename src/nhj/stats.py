@@ -92,17 +92,20 @@ def _ms(seconds: float) -> float:
 # voice ladder: one line per spoken vibe, appended by whichever process spoke
 # ---------------------------------------------------------------------------
 def record_voice(outcome: str, engine: str = "", ladder_s: float = 0.0, render_s=None,
-                 path: str = "", error: str = "") -> None:
+                 rewrite_s=None, path: str = "", error: str = "") -> None:
     """Append one ladder traversal. Never raises: a failed measurement must not lose the voice line.
 
     `outcome` is the rung that actually produced the clip — bank, cache, synth, fallback (a synth that
     failed and fell back to the bundled bank), chime, or none (nothing was spoken). `render_s` is the
-    synthesis round trip alone, so a rung's total and its engine's cost stay separable.
+    synthesis round trip alone and `rewrite_s` the phrase writer alone, so a rung's total splits into the
+    stages that made it instead of arriving as one unattributable number.
     """
     rec: dict = {"t": round(time.time(), 3), "outcome": outcome,
                  "engine": engine or "-", "ladder_ms": _ms(ladder_s)}
     if render_s is not None:
         rec["render_ms"] = _ms(render_s)
+    if rewrite_s is not None:
+        rec["rewrite_ms"] = _ms(rewrite_s)
     if path:
         try:
             rec["bytes"] = os.path.getsize(path)
@@ -155,6 +158,18 @@ def _rung_row(records: list[dict]) -> dict:
     row = {"n": len(records),
            "p50_ms": percentile(ladders, 50), "p95_ms": percentile(ladders, 95),
            "max_ms": max(ladders) if ladders else None}
+    # Only samples that carry the stage speak for it: a chime never reaches the phrase writer, and any
+    # line written before this field existed carries nothing. Averaging over a missing value there would
+    # report a stage cost that was never measured.
+    rewrites = [float(r["rewrite_ms"]) for r in records
+                if isinstance(r.get("rewrite_ms"), (int, float))]
+    row["rewrite_p50_ms"] = percentile(rewrites, 50)
+    row["rewrite_p95_ms"] = percentile(rewrites, 95)
+    renders = [float(r["render_ms"]) for r in records
+               if isinstance(r.get("render_ms"), (int, float))]
+    row["renders"] = len(renders)
+    row["render_p50_ms"] = percentile(renders, 50)
+    row["render_p95_ms"] = percentile(renders, 95)
     sizes = [float(r["bytes"]) for r in records if isinstance(r.get("bytes"), (int, float))]
     if sizes:
         row["bytes_p50"] = int(percentile(sizes, 50) or 0)
@@ -188,11 +203,7 @@ def voice_summary(records: list[dict] | None = None) -> dict:
         if r.get("engine") and r["engine"] != "-":
             engines.setdefault(str(r["engine"]), []).append(r)
     for name, group in sorted(engines.items()):
-        row = _rung_row(group)
-        renders = [float(r["render_ms"]) for r in group if isinstance(r.get("render_ms"), (int, float))]
-        row["renders"] = len(renders)
-        row["render_p50_ms"] = percentile(renders, 50)
-        row["render_p95_ms"] = percentile(renders, 95)
+        row = _rung_row(group)                    # carries the render percentiles too
         row["errors"] = sum(1 for r in group if r.get("error"))
         out["engines"][name] = row
 
@@ -273,6 +284,22 @@ def mixer_summary(snap: dict | None = None, now: float | None = None) -> dict | 
 
 # ---------------------------------------------------------------------------
 # budgets and the regression gate
+def _stage_note(row: dict, total: float) -> str:
+    """Name the stage that ate a rung's budget, when one stage plainly did.
+
+    A rung over budget says what was slow, not why. On smekalka the cache rung measured 566 ms against
+    its 300 ms budget while the cache read itself cost 0.5 ms: the LLM phrase writer, which runs before
+    any rung is chosen, was 561 ms of it. Naming the stage is what stops the next reader from going to
+    optimise the disk.
+    """
+    parts = []
+    for key, label in (("rewrite_p95_ms", "phrase writer"), ("render_p95_ms", "synthesis")):
+        value = row.get(key)
+        if isinstance(value, (int, float)) and value > 0.5 * total:
+            parts.append(f"{label} {value:.0f} ms")
+    return f" — {' and '.join(parts)} of it" if parts else ""
+
+
 # ---------------------------------------------------------------------------
 def budget_failures(mixer: dict | None, voice: dict) -> list[str]:
     """Which §9 / callback budgets the measured window misses. Empty means nothing measured is over."""
@@ -285,8 +312,10 @@ def budget_failures(mixer: dict | None, voice: dict) -> list[str]:
             return
         p95, budget = row.get("p95_ms"), BUDGETS[budget_key]
         if isinstance(p95, (int, float)) and p95 > budget:
+            # The `(n=…)` shape is kept intact — it is what CI annotations and past output match on —
+            # and the stage is appended after it rather than inside it.
             fails.append(f"{label} p95 {p95:.0f} ms over its {budget:.0f} ms budget "
-                         f"(n={row['n']})")
+                         f"(n={row['n']}){_stage_note(row, p95)}")
 
     over("bank", "bank_ms", "bank rung")
     over("chime", "chime_ms", "chime")
@@ -317,6 +346,10 @@ def _gated_numbers(mixer: dict | None, voice: dict) -> dict:
         row = voice.get("rungs", {}).get(rung)
         if row and row.get("p95_ms") is not None:
             g[f"{rung}_p95_ms"] = round(float(row["p95_ms"]), 1)
+        # Gated per rung as well as in total: the writer is the stage a config change (a different
+        # NHJ_DYNAMIC_MODEL, a slower host for it) slows down without touching any rung's own work.
+        if row and row.get("rewrite_p95_ms") is not None:
+            g[f"rewrite[{rung}]_p95_ms"] = round(float(row["rewrite_p95_ms"]), 1)
     for engine, row in voice.get("engines", {}).items():
         if row.get("render_p95_ms") is not None:
             g[f"render[{engine}]_p95_ms"] = round(float(row["render_p95_ms"]), 1)
@@ -460,11 +493,11 @@ def render(summ: dict) -> list:
     blocks.append(mt)
 
     vt = Table(title="Voice ladder — per rung", show_header=True)
-    for col in ("rung", "n", "p50", "p95", "max", "clip"):
+    for col in ("rung", "n", "p50", "p95", "max", "writer p95", "clip"):
         vt.add_column(col)
     rungs = voice.get("rungs", {})
     if not rungs:
-        vt.add_row("[dim]no samples[/dim]", "—", "—", "—", "—",
+        vt.add_row("[dim]no samples[/dim]", "—", "—", "—", "—", "—",
                    "nothing has spoken since the last reset")
     order = ("bank", "cache", "chime", "synth", "fallback", "none")
     for name in [r for r in order if r in rungs] + [r for r in rungs if r not in order]:
@@ -473,7 +506,7 @@ def render(summ: dict) -> list:
         # so a key like `render[audiocpp]_p95_ms` prints as `render_p95_ms` and an error message's
         # `[Errno 111]` disappears with the part that identifies the fault.
         vt.add_row(escape(name), str(row["n"]), _fmt_ms(row.get("p50_ms")), _fmt_ms(row.get("p95_ms")),
-                   _fmt_ms(row.get("max_ms")),
+                   _fmt_ms(row.get("max_ms")), _fmt_ms(row.get("rewrite_p95_ms")),
                    f"{row['bytes_p50'] // 1024} KiB" if row.get("bytes_p50") else "—")
     blocks.append(vt)
 
