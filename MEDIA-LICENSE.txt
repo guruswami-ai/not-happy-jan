@@ -14,7 +14,7 @@ Per-group terms (see docs/media-provenance.md for the full manifest):
   Hold-tone clicks (call_on_hold, call_off_hold)
     Synthesised procedurally in code. Released CC0 (public domain).
 
-  Hold music (music/*.m4a)
+  Hold music (music/*.m4a) and ambient beds (ambient/*.wav)
     Generated with Suno under a paid plan that grants distribution rights.
     Redistributed under Suno's paid-plan commercial terms.
 
