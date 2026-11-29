@@ -100,6 +100,16 @@ def test_repair_line_appends_a_dropped_figure_and_skips_a_changed_one():
     )
 
 
+def test_repair_line_strips_trailing_question_mark():
+    """#102: '?' was not in the strip set, giving '…some space?, disk is 85% full'."""
+    assert boganify.repair_line("disk is 85% full", "free up some space?") == (
+        "free up some space, disk is 85% full"
+    )
+    assert boganify.repair_line("disk is 85% full", "free up some space?!") == (
+        "free up some space, disk is 85% full"
+    )
+
+
 # ---- generate() with a stub endpoint ------------------------------------------------------------
 def test_a_line_that_keeps_the_number_is_accepted(monkeypatch):
     _stub(monkeypatch, ["Make died with status 3, mate."])
