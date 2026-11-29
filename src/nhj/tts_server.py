@@ -113,10 +113,20 @@ def _migrate_legacy_models() -> int:
 
 # Module-level so FastAPI recognises it as the request BODY (a closure-local
 # BaseModel gets mis-read as a query param). pydantic is always available.
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 # One request must not be able to hold the single GPU executor for minutes.
 _TTS_MAX_CHARS = 500
+
+
+def _voice_name_ok(voice: str) -> bool:
+    """A voice is a directory NAME under a voices root — never a path.
+
+    Rejecting separators and '..' keeps a request from steering _resolve_voice
+    at ref.wav/ref.txt files outside the voice library.
+    """
+    return bool(voice) and ".." not in voice and not any(
+        c in voice for c in ("/", "\\", "\x00"))
 
 
 class GenReq(BaseModel):
@@ -126,6 +136,13 @@ class GenReq(BaseModel):
     instruct: str = Field("", max_length=_TTS_MAX_CHARS)
     speed: float = 1.0
     temperature: Optional[float] = None
+
+    @field_validator("voice")
+    @classmethod
+    def _voice_is_a_name(cls, v: str) -> str:
+        if not _voice_name_ok(v):
+            raise ValueError("voice must be a plain name, not a path")
+        return v
 
 
 def _log(msg: str) -> None:
@@ -152,6 +169,8 @@ def _resolve_voice(voice: str):
 
     Supports both layouts: <root>/<voice>/ref.wav  and  <root>/<voice>/reference/ref.wav
     (the latter is the /opt/tts characters layout)."""
+    if not _voice_name_ok(voice):
+        return None, ""
     for root in _voice_roots():
         for ref_wav in (root / voice / "ref.wav", root / voice / "reference" / "ref.wav"):
             if ref_wav.is_file():

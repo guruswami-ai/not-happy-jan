@@ -126,8 +126,6 @@ Generated from `src/nhj/env_registry.py` — edit the registry, not this table (
 | `HF_HOME` | path | — | — | startup | HuggingFace home (relocated into the NHJ cache if unset) |
 | `HF_HUB_CACHE` | path | — | — | startup | HuggingFace hub cache directory |
 | `HUGGINGFACE_HUB_CACHE` | path | — | — | startup | HuggingFace hub cache directory (legacy name) |
-| `LAMETRIC_API_KEY` | str | — | — | live | LaMetric local API key |
-| `LAMETRIC_DEVICE_IP` | str | — | — | live | LaMetric clock IP address |
 | `ULANZI_BRIGHTNESS` | int | — | `awtrix.brightness` | live | AWTRIX panel brightness 0-255 |
 | `ULANZI_MQTT_HOST` | str | — | `awtrix.mqtt_host` | live | AWTRIX MQTT broker host |
 | `ULANZI_MQTT_PASS` | str | — | `awtrix.mqtt_pass` | live | AWTRIX MQTT password |
@@ -160,9 +158,6 @@ NHJ_DEFAULT_CHARACTER=jan
 # NHJ_ERROR_CHARACTER=karren  # Karren auto-routes on errors by default
 
 # Enable devices
-LAMETRIC_DEVICE_IP=192.168.1.xx
-LAMETRIC_API_KEY=your-key
-
 DIVOOM_DEVICE_IP=192.168.1.xx
 DIVOOM_DEVICE_TYPE=TimesGate
 
@@ -279,7 +274,7 @@ For the three ways to run NHJ — silent, pre-recorded samples, or the full live
 |---|---|---|
 | **Required** (core) | macOS **Apple Silicon (M1+)** *or* Linux (+ NVIDIA GPU for live voices) · Python 3.11+ · ~8 GB RAM (16 GB recommended) · ~5 GB disk | The Qwen3-TTS voice needs ~2.2 GB resident (Mac); Linux uses an audio.cpp server ([Linux guide](linux.md)). `TTS_ENGINE=none` runs it text-only (no voice). |
 | **Recommended** (everything local) | **+ ocker-bogan-nano** dynamic voice brain | ~940 MB download, +~0.5 GB RAM. Everything stays on-device — the complete ocker-bogan experience, no cloud. |
-| **Optional** | Hardware feedback — LaMetric · Ulanzi/AWTRIX · Divoom · ESP32 bell · haptic mouse | Visual/physical alerts beyond audio. Deferred/experimental in v1; set device IPs in `.env`. |
+| **Optional** | Hardware feedback — Ulanzi/AWTRIX · Divoom · ESP32 bell · haptic mouse | Visual/physical alerts beyond audio. Deferred/experimental in v1; set device IPs in `.env`. |
 
 Local TTS is the **only** heavy component — everything else (hook, MCP, queue, mixer) is lightweight Python. NHJ is **self-contained** (macOS and Linux) — nothing phones home.
 

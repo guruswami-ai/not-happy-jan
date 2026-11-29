@@ -24,6 +24,10 @@
 curl -fsSL https://raw.githubusercontent.com/guruswami-ai/not-happy-jan/main/install.sh | bash
 ```
 
+For a verified install, pin the source to an immutable commit and check the archive
+before anything is unpacked: `NHJ_INSTALL_REF=<commit-sha> NHJ_SOURCE_SHA256=<tarball sha256> bash install.sh`.
+The uv bootstrap is version-pinned (`NHJ_UV_VERSION` overrides).
+
 One non-interactive command, **no `sudo`**. Requirements: Python 3.11+, about 8 GB RAM (16 GB recommended) and, for the default profile, about 5 GB disk. The full live-voice experience runs on **Apple Silicon** or **Linux with an NVIDIA GPU**; the minimal profile speaks from the bundled voice bank on any supported Mac or Linux box.
 
 | Profile | Use it when | Command |
@@ -47,7 +51,7 @@ nhj mode rave                     # try a one-word mode; `nhj status` shows wher
 
 - 🎷 **Hold music while the agent works**, pausing when it finishes — a zero-attention working/done signal.
 - 👩 **Jan** says “all done”, 🧑‍💼 **Bazza** escalates warnings, and 📣 **Karren** takes over when it breaks.
-- 📟 **More than speakers:** alerts can fan out to a haptic mouse, pixel clocks, a LaMetric, a Vestaboard or a physical bell.
+- 📟 **More than speakers:** alerts can fan out to a haptic mouse, pixel clocks, a Vestaboard or a physical bell.
 - 🧭 **Many agents, still legible:** alerts name the session, several coding CLIs are supported, and voice can be enabled per project.
 
 <p align="center">

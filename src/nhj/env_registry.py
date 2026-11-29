@@ -145,8 +145,6 @@ _ENTRIES = [
     _e("ULANZI_MQTT_PASS", "str", None, "awtrix.mqtt_pass", "live", "AWTRIX MQTT password", "provider"),
     _e("ULANZI_TEXT_STYLE", "enum", None, "awtrix.text_style", "live", "AWTRIX headline style: ocker/plain", "provider"),
     _e("ULANZI_BRIGHTNESS", "int", None, "awtrix.brightness", "live", "AWTRIX panel brightness 0-255", "provider"),
-    _e("LAMETRIC_DEVICE_IP", "str", "", None, "live", "LaMetric clock IP address", "provider"),
-    _e("LAMETRIC_API_KEY", "str", "", None, "live", "LaMetric local API key", "provider"),
     _e("DIVOOM_DEVICE_IP", "str", "", None, "live", "Divoom device IP address", "provider"),
     _e("DIVOOM_DEVICE_TYPE", "str", "TimesGate", None, "live", "Divoom device family", "provider"),
     _e("DIVOOM_INTENTS", "list", "", None, "live", "Comma-separated intents the Divoom display reacts to", "provider"),

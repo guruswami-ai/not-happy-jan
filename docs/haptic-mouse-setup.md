@@ -169,7 +169,7 @@ interchangeable — both just play a named waveform.
 - **No buzz, `available()` is True** — wrong device/feature index. Run the probe
   to see what resolves: it pings `IRoot.getFeature(0x19B0)` across device indices.
 - **It's an MX Master 3/3S** — no haptic motor; this adapter can't help. Use the
-  LaMetric/AWTRIX display adapters or audio instead.
+  AWTRIX display adapters or audio instead.
 - **Conflicts with Logi Options+** — generally fine (the vendor page allows
   shared access), but if writes fail, quit Options+ or switch to the
   HapticWebPlugin route above.

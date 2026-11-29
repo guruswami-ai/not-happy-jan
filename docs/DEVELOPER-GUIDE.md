@@ -25,7 +25,7 @@ agent emits  [Karren:err|Build broke]   in its final message
    worker      (worker.py)                ── claims the item, resolves the character
         │                                   fans it out through the adapter chain
         ▼
-   adapters    (adapters/*.py)            ── haptic → lametric → ulanzi → esp32 → audio
+   adapters    (adapters/*.py)            ── haptic → ulanzi → esp32 → audio
         │                                   each isolated; one failure never starves the rest
         ▼
    you         (mouse buzz · pixel tile · Jan's voice over the ducked hold music)
@@ -85,7 +85,7 @@ Two side-channels run alongside this main path:
 | `adapters/__init__.py` | `load_adapters()` — discovers adapters by entry-point name, skips unavailable ones. |
 | `adapters/haptic.py` | Logitech MX Master firmware haptics over HID++. |
 | `adapters/ulanzi.py` | Ulanzi TC001 / AWTRIX 3 LED matrix over MQTT or HTTP. |
-| `adapters/lametric.py` · `divoom.py` · `esp32_bell.py` | LaMetric Time · Divoom Times Gate/Frame · ESP32 push bell. |
+| `adapters/divoom.py` · `esp32_bell.py` | Divoom Times Gate/Frame · ESP32 push bell. |
 
 ### Configuration & platform
 
