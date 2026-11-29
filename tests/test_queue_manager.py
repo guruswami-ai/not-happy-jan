@@ -450,3 +450,22 @@ def test_expired_lease_recovers_claim_even_if_pid_alive(tmp_path):
     qm._recover_stale()
     assert not token.exists()                   # re-queued despite the live pid
     assert list(tmp_path.glob("*.vibe"))
+
+
+def test_refuses_symlinked_queue_dir(tmp_path):
+    """A pre-planted symlink at the predictable /tmp path must be refused, not
+    followed — otherwise queue writes land in an attacker-chosen directory."""
+    real = tmp_path / "real"
+    real.mkdir()
+    link = tmp_path / "queue"
+    link.symlink_to(real, target_is_directory=True)
+    with pytest.raises(RuntimeError, match="refusing"):
+        QueueManager(queue_dir=str(link))
+    assert not list(real.iterdir())             # nothing written through the link
+
+
+def test_refuses_queue_path_that_is_a_file(tmp_path):
+    path = tmp_path / "queue"
+    path.write_text("not a dir")
+    with pytest.raises(OSError):
+        QueueManager(queue_dir=str(path))

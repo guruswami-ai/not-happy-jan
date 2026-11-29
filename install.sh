@@ -9,6 +9,11 @@
 #
 # One-line public install:
 #   curl -fsSL https://raw.githubusercontent.com/guruswami-ai/not-happy-jan/main/install.sh | bash
+#
+# Verified install: pin the source to an immutable ref and check the archive.
+#   NHJ_INSTALL_REF=<commit-sha> NHJ_SOURCE_SHA256=<sha256 of the tarball> bash install.sh
+# NHJ_INSTALL_REF accepts a branch, release tag, or commit; a full commit SHA is
+# immutable. NHJ_SOURCE_SHA256, when set, is enforced before anything is unpacked.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]:-$0}")" && pwd)"
@@ -32,6 +37,16 @@ if [ ! -f "$ROOT/pyproject.toml" ]; then
   trap 'rm -rf "$BOOTSTRAP_ROOT"' EXIT
   echo "Downloading Not-Happy-Jan source ($INSTALL_REF)..."
   curl -fsSL "$SOURCE_ARCHIVE" -o "$BOOTSTRAP_ROOT/source.tar.gz"
+  if [ -n "${NHJ_SOURCE_SHA256:-}" ]; then
+    if command -v sha256sum >/dev/null 2>&1; then
+      echo "${NHJ_SOURCE_SHA256}  $BOOTSTRAP_ROOT/source.tar.gz" | sha256sum -c - >&2
+    else
+      echo "${NHJ_SOURCE_SHA256}  $BOOTSTRAP_ROOT/source.tar.gz" | shasum -a 256 -c - >&2
+    fi || {
+      echo "error: source archive checksum mismatch — refusing to install." >&2
+      exit 1
+    }
+  fi
   mkdir -p "$BOOTSTRAP_ROOT/source"
   tar -xzf "$BOOTSTRAP_ROOT/source.tar.gz" -C "$BOOTSTRAP_ROOT/source" --strip-components=1
   if [ ! -f "$BOOTSTRAP_ROOT/source/pyproject.toml" ] ||
@@ -113,7 +128,10 @@ if ! command -v uv >/dev/null 2>&1; then
     exit 1
   }
   echo "Installing uv and a managed Python runtime..."
-  curl -LsSf https://astral.sh/uv/install.sh |
+  # Version-pinned installer: astral.sh/uv/<version>/install.sh resolves to an
+  # immutable release asset, unlike the mutable /uv/install.sh alias.
+  NHJ_UV_VERSION="${NHJ_UV_VERSION:-0.11.16}"
+  curl -LsSf "https://astral.sh/uv/${NHJ_UV_VERSION}/install.sh" |
     env UV_INSTALL_DIR="$HOME/.local/bin" UV_NO_MODIFY_PATH=1 sh
   PATH="$HOME/.local/bin:$PATH"
   export PATH
@@ -181,6 +199,7 @@ if ! [ -f "$ENV_PATH" ]; then
   else
     cp "$ROOT/.env.example" "$ENV_PATH"
   fi
+  chmod 600 "$ENV_PATH"   # device API keys live here; never world-readable
   echo "Created .env — edit it with your device IPs and API keys."
 fi
 

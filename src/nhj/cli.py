@@ -224,6 +224,7 @@ def install_hook(
         bak = settings.with_suffix(".json.pre-nhj.bak")
         if not bak.exists():
             bak.write_text(raw)
+            os.chmod(bak, 0o600)      # the backup carries the same tokens as the live file
             app.print(f"[dim]backup → {bak.name}[/dim]")
 
     hooks = cfg.setdefault("hooks", {})
@@ -242,6 +243,7 @@ def install_hook(
 
     settings.parent.mkdir(parents=True, exist_ok=True)
     settings.write_text(json.dumps(cfg, indent=2))
+    os.chmod(settings, 0o600)         # may carry NHJ_SHARED_SECRET as a Bearer header
     app.print(f"[green]✓[/green] Installed NHJ hooks: {', '.join(_HOOK_WIRING)}")
     app.print(f"  [dim]→ {settings}  ·  verify with /hooks · restart Claude Code to activate[/dim]")
 
@@ -384,8 +386,15 @@ def _stop_nhj_services() -> list[str]:
         subprocess.run(["systemctl", "--user", "daemon-reload"], capture_output=True)
         removed.append(unit.name)
     if _sh.which("pkill"):                                    # kill stray on-demand procs
-        for pat in ("nhj.tts_server", "nhj.mcp_server", "nhj.worker",
-                    "nhj.inference_muzak", "ocker-bogan-nano"):
+        # Anchored patterns: an unanchored "nhj.tts_server" also matches any cmdline
+        # merely containing that path (an editor, a tail -f). The muzak/LLM processes
+        # rename themselves via setproctitle, so match their titles too.
+        for pat in (r"python[0-9.]* -m nhj\.tts_server",
+                    r"python[0-9.]* -m nhj\.mcp_server",
+                    r"python[0-9.]* -m nhj\.worker",
+                    r"python[0-9.]* -m nhj\.inference_muzak",
+                    "NHJ muzak", "NHJ LLM",
+                    r"llama-server.*ocker-bogan-nano"):
             subprocess.run(["pkill", "-f", pat], capture_output=True)
     return removed
 
@@ -997,6 +1006,7 @@ def _set_env_vars(env_path: Path, kv: dict) -> None:
         else:
             lines.append(repl)
     env_path.write_text("\n".join(lines) + "\n")
+    os.chmod(env_path, 0o600)         # device API keys live here; never world-readable
 
 
 _LLM_LABEL = "com.guruswami.nhj-llm"
@@ -1565,6 +1575,7 @@ def install_mcp(
         bak = settings.with_suffix(".json.pre-nhj-mcp.bak")
         if not bak.exists():
             bak.write_text(settings.read_text())
+            os.chmod(bak, 0o600)      # the backup carries the same tokens as the live file
             app.print(f"[dim]backup → {bak.name}[/dim]")
 
     mcp_servers = cfg.setdefault("mcpServers", {})
@@ -1610,6 +1621,7 @@ def install_mcp(
 
     settings.parent.mkdir(parents=True, exist_ok=True)
     settings.write_text(json.dumps(cfg, indent=2))
+    os.chmod(settings, 0o600)         # may carry NHJ_SHARED_SECRET as a Bearer header
     app.print(f"  [dim]→ {settings}  ·  restart Claude Code to activate[/dim]")
 
 

@@ -29,6 +29,7 @@ import datetime
 import fcntl
 import itertools
 import os
+import stat
 import subprocess
 import sys
 import threading
@@ -149,6 +150,13 @@ class QueueManager:
         self.worker_pid_file = self.queue_dir / "worker.pid"
         self._claim_error_until: dict[Path, float] = {}
         self.queue_dir.mkdir(parents=True, exist_ok=True)
+        # lstat, not stat: a pre-planted symlink at this predictable /tmp path must
+        # be refused, not followed (mkdir(exist_ok=True) accepts a symlink-to-dir).
+        st = os.lstat(self.queue_dir)
+        if not stat.S_ISDIR(st.st_mode) or st.st_uid != os.getuid():
+            raise RuntimeError(
+                f"queue directory {self.queue_dir} is not a real directory owned "
+                "by this user — refusing to use it")
         try:
             self.queue_dir.chmod(0o700)        # stay private even if it pre-existed
         except OSError:

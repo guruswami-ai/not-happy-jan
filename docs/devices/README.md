@@ -28,9 +28,11 @@ or bridge to Home Assistant.
 | Device | What it does | Enable with | Notes |
 |---|---|---|---|
 | **Logitech MX Master 4** | A firmware haptic waveform per alert, escalating insistence | opt-in — [haptic-mouse-setup.md](../haptic-mouse-setup.md) | The *only* mouse with a haptic motor; talks straight to it, no Logitech software |
-| **LaMetric Time** | Icon + text + built-in sound | `LAMETRIC_DEVICE_IP` + `LAMETRIC_API_KEY` | Polished commercial pixel clock |
 | **Divoom Times Gate / Frame** | Coloured text notification | `DIVOOM_DEVICE_IP` | |
 | **ESP32 push bell** | Rings a real electromechanical bell | `ESP32_BELL_URL` | DIY — sketch in [`examples/esp32/`](../../examples/esp32/) |
+
+> LaMetric Time support was removed (2026-11-29): the device no longer earns its
+> price next to $60 pixel clocks. Existing `LAMETRIC_*` settings are ignored.
 
 ## Bring your own device
 

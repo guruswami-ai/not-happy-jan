@@ -9,7 +9,7 @@ description = "Multi-sensory agent feedback for Claude Code and other AI coding 
 readme = "README.md"
 license = { file = "LICENSE" }
 authors = [{ name = "Paul Nevin" }]
-keywords = ["haptic", "logitech", "lametric", "ulanzi", "tts", "claude-code", "agent", "notification", "mcp"]
+keywords = ["haptic", "logitech", "ulanzi", "tts", "claude-code", "agent", "notification", "mcp"]
 classifiers = [
     "Development Status :: 3 - Alpha",
     "Environment :: Console",
@@ -79,7 +79,6 @@ nhj = "nhj.cli:main"
 [project.entry-points."nhj.adapters"]
 audio    = "nhj.adapters.audio:AudioAdapter"
 haptic   = "nhj.adapters.haptic:HapticAdapter"
-lametric = "nhj.adapters.lametric:LaMetricAdapter"
 ulanzi   = "nhj.adapters.ulanzi:UlanziAdapter"
 esp32    = "nhj.adapters.esp32_bell:ESP32BellAdapter"
 claky    = "nhj.adapters.claky:ClakyAdapter"
