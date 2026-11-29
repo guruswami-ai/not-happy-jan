@@ -265,6 +265,13 @@ sentence-writing that happened *before* the rung was chosen. `nhj stats` records
 prints it as its own column, gates it in the baseline, and appends the responsible stage to a budget
 failure. §9's ceiling still covers the whole thing: you cannot play a sentence that has not been written.
 
+A stage is always quoted against the total **of the same samples**, never against the rung's p95. The
+retained window mixes lines written before `rewrite_ms` existed with lines after it, so the two
+percentiles can come from different sets: 19 legacy 566 ms cache samples plus one 2000 ms traversal with a
+1900 ms rewrite still gives a rung p95 of 566 ms, and quoting the stage against that printed a portion
+larger than its whole. Paired over one set the comparison is sound, because a stage never exceeds its own
+traversal.
+
 Two things that cost time and are easy to miss:
 
 - **`NHJ_DYNAMIC` lives in the deployment's `.env`, not the service environment**, so `systemctl show` and

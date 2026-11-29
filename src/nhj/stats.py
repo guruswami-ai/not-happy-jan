@@ -56,6 +56,9 @@ BUDGETS = {
 BANKED_RUNGS = ("bank", "cache", "chime")
 SYNTH_RUNGS = ("synth", "fallback")
 
+#: Stages timed apart from the rung total, as (row-key prefix, label in a budget line, count key).
+_STAGES = (("rewrite", "phrase writer", "rewrite_n"), ("render", "synthesis", "renders"))
+
 
 def _state_path(name: str) -> Path:
     from nhj import resources
@@ -158,18 +161,25 @@ def _rung_row(records: list[dict]) -> dict:
     row = {"n": len(records),
            "p50_ms": percentile(ladders, 50), "p95_ms": percentile(ladders, 95),
            "max_ms": max(ladders) if ladders else None}
-    # Only samples that carry the stage speak for it: a chime never reaches the phrase writer, and any
-    # line written before this field existed carries nothing. Averaging over a missing value there would
-    # report a stage cost that was never measured.
-    rewrites = [float(r["rewrite_ms"]) for r in records
+    # Stage percentiles come paired with the total of the SAME samples (`*_basis_p95_ms`), which is the
+    # whole point of computing it here. The retained window mixes legacy lines with no stage field
+    # against new ones that have one, so a stage percentile quoted against the rung's own p95 can exceed
+    # the figure it is meant to explain: 19 legacy 566 ms cache samples plus one 2000 ms traversal with a
+    # 1900 ms rewrite would read "cache hit p95 566 ms — phrase writer 1900 ms of it". Paired over one
+    # correlated set the comparison is sound, because a stage is always within its own traversal
+    # (rewrite <= ladder, render <= ladder), so p95(stage) can never pass p95(total) of that same set.
+    rewrites = [(float(r["rewrite_ms"]), float(r.get("ladder_ms") or 0.0)) for r in records
                 if isinstance(r.get("rewrite_ms"), (int, float))]
-    row["rewrite_p50_ms"] = percentile(rewrites, 50)
-    row["rewrite_p95_ms"] = percentile(rewrites, 95)
-    renders = [float(r["render_ms"]) for r in records
+    row["rewrite_n"] = len(rewrites)
+    row["rewrite_p50_ms"] = percentile([v for v, _ in rewrites], 50)
+    row["rewrite_p95_ms"] = percentile([v for v, _ in rewrites], 95)
+    row["rewrite_basis_p95_ms"] = percentile([t for _, t in rewrites], 95)
+    renders = [(float(r["render_ms"]), float(r.get("ladder_ms") or 0.0)) for r in records
                if isinstance(r.get("render_ms"), (int, float))]
     row["renders"] = len(renders)
-    row["render_p50_ms"] = percentile(renders, 50)
-    row["render_p95_ms"] = percentile(renders, 95)
+    row["render_p50_ms"] = percentile([v for v, _ in renders], 50)
+    row["render_p95_ms"] = percentile([v for v, _ in renders], 95)
+    row["render_basis_p95_ms"] = percentile([t for _, t in renders], 95)
     sizes = [float(r["bytes"]) for r in records if isinstance(r.get("bytes"), (int, float))]
     if sizes:
         row["bytes_p50"] = int(percentile(sizes, 50) or 0)
@@ -284,20 +294,24 @@ def mixer_summary(snap: dict | None = None, now: float | None = None) -> dict | 
 
 # ---------------------------------------------------------------------------
 # budgets and the regression gate
-def _stage_note(row: dict, total: float) -> str:
-    """Name the stage that ate a rung's budget, when one stage plainly did.
+def _stage_note(row: dict) -> str:
+    """Name the stage behind a rung's budget miss, against the total of the samples it measured.
 
     A rung over budget says what was slow, not why. On smekalka the cache rung measured 566 ms against
     its 300 ms budget while the cache read itself cost 0.5 ms: the LLM phrase writer, which runs before
-    any rung is chosen, was 561 ms of it. Naming the stage is what stops the next reader from going to
-    optimise the disk.
+    any rung is chosen, was 561 ms of it. Naming the stage stops the next reader optimising the disk.
+
+    Each stage is quoted against its own paired total and sample count, never against the rung's p95: two
+    independent stage percentiles are drawn from different traversals, so they are not portions of one
+    number and must not read as though they summed to it.
     """
     parts = []
-    for key, label in (("rewrite_p95_ms", "phrase writer"), ("render_p95_ms", "synthesis")):
-        value = row.get(key)
-        if isinstance(value, (int, float)) and value > 0.5 * total:
-            parts.append(f"{label} {value:.0f} ms")
-    return f" — {' and '.join(parts)} of it" if parts else ""
+    for key, label, n_key in _STAGES:
+        stage, basis, n = row.get(f"{key}_p95_ms"), row.get(f"{key}_basis_p95_ms"), row.get(n_key, 0)
+        if isinstance(stage, (int, float)) and isinstance(basis, (int, float)) and stage > 0.5 * basis:
+            parts.append(f"{label} p95 {stage:.0f} ms against {basis:.0f} ms of the same "
+                         f"{n} sample{'s' if n != 1 else ''}")
+    return f" — {'; '.join(parts)}" if parts else ""
 
 
 # ---------------------------------------------------------------------------
@@ -312,10 +326,10 @@ def budget_failures(mixer: dict | None, voice: dict) -> list[str]:
             return
         p95, budget = row.get("p95_ms"), BUDGETS[budget_key]
         if isinstance(p95, (int, float)) and p95 > budget:
-            # The `(n=…)` shape is kept intact — it is what CI annotations and past output match on —
-            # and the stage is appended after it rather than inside it.
+            # The `(n=…)` shape is kept intact — it is what CI annotations and past output match on.
+            # The stage note carries its own sample count because it is measured over a subset.
             fails.append(f"{label} p95 {p95:.0f} ms over its {budget:.0f} ms budget "
-                         f"(n={row['n']}){_stage_note(row, p95)}")
+                         f"(n={row['n']}){_stage_note(row)}")
 
     over("bank", "bank_ms", "bank rung")
     over("chime", "chime_ms", "chime")

@@ -208,7 +208,25 @@ def test_a_budget_failure_names_the_stage_that_ate_the_time():
     fails = S.budget_failures(None, S.voice_summary(_cache_rows(566.0, 561.0)))
     assert len(fails) == 1
     assert "cache hit p95 566 ms over its 300 ms budget" in fails[0]
-    assert "phrase writer 561 ms of it" in fails[0]
+    assert "phrase writer p95 561 ms against 566 ms of the same 20 samples" in fails[0]
+
+
+def test_a_stage_is_never_quoted_against_a_total_it_was_not_measured_from():
+    """The window right after this field ships is mixed: legacy lines carry no stage timing at all.
+
+    19 legacy 566 ms cache samples plus one 2000 ms traversal with a 1900 ms rewrite keeps a rung p95 of
+    566 ms, so quoting the stage against the rung p95 printed "566 ms — phrase writer 1900 ms of it": a
+    portion larger than its whole. Each stage has to be quoted against the total of its own samples.
+    """
+    rows = [{"t": float(i), "outcome": "cache", "engine": "-", "ladder_ms": 566.0}
+            for i in range(19)]
+    rows.append({"t": 99.0, "outcome": "cache", "engine": "-",
+                 "ladder_ms": 2000.0, "rewrite_ms": 1900.0})
+    fails = S.budget_failures(None, S.voice_summary(rows))
+    assert len(fails) == 1
+    assert "cache hit p95 566 ms over its 300 ms budget (n=20)" in fails[0]
+    assert "phrase writer p95 1900 ms against 2000 ms of the same 1 sample" in fails[0]
+    assert "of it" not in fails[0]                 # no portion claim across mismatched windows
 
 
 def test_a_stage_that_is_not_the_problem_is_not_blamed():
