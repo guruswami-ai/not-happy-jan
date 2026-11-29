@@ -141,7 +141,7 @@ def repair_line(status: str, line: str) -> str | None:
     clause = fact_clause(status)
     if missing - facts(clause):
         clause = " ".join(sorted(missing))
-    repaired = f"{line.rstrip(' .,;:!')}, {clause}"
+    repaired = f"{line.rstrip(' .,;:!?')}, {clause}"
     return repaired if keeps_facts(status, repaired) else None
 
 
