@@ -422,6 +422,7 @@ def _fmt_age(seconds) -> str:
 
 def render(summ: dict) -> list:
     """Rich renderables for `nhj stats`. Kept separate from the command so tests can assert on it."""
+    from rich.markup import escape
     from rich.table import Table
 
     blocks = []
@@ -468,7 +469,10 @@ def render(summ: dict) -> list:
     order = ("bank", "cache", "chime", "synth", "fallback", "none")
     for name in [r for r in order if r in rungs] + [r for r in rungs if r not in order]:
         row = rungs[name]
-        vt.add_row(name, str(row["n"]), _fmt_ms(row.get("p50_ms")), _fmt_ms(row.get("p95_ms")),
+        # escape() everywhere measurement text enters a table: rich reads square brackets as style tags,
+        # so a key like `render[audiocpp]_p95_ms` prints as `render_p95_ms` and an error message's
+        # `[Errno 111]` disappears with the part that identifies the fault.
+        vt.add_row(escape(name), str(row["n"]), _fmt_ms(row.get("p50_ms")), _fmt_ms(row.get("p95_ms")),
                    _fmt_ms(row.get("max_ms")),
                    f"{row['bytes_p50'] // 1024} KiB" if row.get("bytes_p50") else "—")
     blocks.append(vt)
@@ -481,7 +485,7 @@ def render(summ: dict) -> list:
         et.add_row("[dim]no synthesis in the window[/dim]", "—", "—", "—", "—", "—")
     for name, row in engines.items():
         errs = row.get("errors", 0)
-        et.add_row(name, str(row.get("renders", 0)), _fmt_ms(row.get("render_p50_ms")),
+        et.add_row(escape(name), str(row.get("renders", 0)), _fmt_ms(row.get("render_p50_ms")),
                    _fmt_ms(row.get("render_p95_ms")), _fmt_ms(row.get("p95_ms")),
                    "[green]0[/green]" if not errs else f"[red]{errs}[/red]")
     blocks.append(et)
@@ -499,7 +503,10 @@ def render(summ: dict) -> list:
     else:
         st.add_row("answered from disk", "[dim]—[/dim]", "no spoken lines in the window yet")
     for err in voice.get("errors", [])[:5]:
-        st.add_row(f"errors · {err['engine']}", f"[red]{err['n']}[/red]", err["error"])
+        # Verbatim upstream failure text, which is the least trustworthy input in the view. rich leaves
+        # `[Errno 111]` alone but eats tag-shaped text, and error lines here do carry engine names in
+        # brackets: `HTTP 500 from [audiocpp] upstream` printed as `HTTP 500 from  upstream`.
+        st.add_row(f"errors · {escape(err['engine'])}", f"[red]{err['n']}[/red]", escape(err["error"]))
     if not voice.get("errors"):
         st.add_row("errors", "[green]0[/green]",
                    "these used to exist only as lines in worker.log, findable by hand")
@@ -511,7 +518,10 @@ def render(summ: dict) -> list:
         gt.add_column(col)
     if fails:
         for f in fails:
-            gt.add_row("[red]FAIL[/red]", f)
+            # Regression verdicts name the figure they are about, and engine figures are spelled
+            # `render[audiocpp]_p95_ms` — markup would print that as `render_p95_ms` and hide which
+            # engine regressed, which is the only reason the numbers are split by engine at all.
+            gt.add_row("[red]FAIL[/red]", escape(f))
     else:
         gt.add_row("[green]ok[/green]", "every measured number is inside budget")
     if mixer and mixer.get("stale"):
