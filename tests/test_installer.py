@@ -340,7 +340,8 @@ def test_install_sh_can_bootstrap_uv_noninteractively():
     """A fresh supported Mac must not need a separate Python/uv installation command."""
     script = _INSTALL_SH.read_text()
 
-    assert "https://astral.sh/uv/install.sh" in script
+    assert 'https://astral.sh/uv/${NHJ_UV_VERSION}/install.sh' in script
+    assert 'NHJ_UV_VERSION="${NHJ_UV_VERSION:-' in script   # pinned, overridable
     assert "UV_NO_MODIFY_PATH=1" in script
     assert 'PATH="$HOME/.local/bin:$PATH"' in script
 
@@ -684,3 +685,114 @@ def test_install_opencode_merges_with_existing_top_level_keys(tmp_path):
     data = json.loads(config.read_text())
     assert data["theme"] == "dark"
     assert "not-happy-jan" in data["mcp"]
+
+
+# ---------------------------------------------------------------------------
+# Secret-bearing files stay owner-only (security audit 2026-11-29)
+# ---------------------------------------------------------------------------
+
+def test_install_mcp_settings_file_is_owner_only(tmp_path, monkeypatch):
+    monkeypatch.setenv("NHJ_SHARED_SECRET", "s3cret")
+    settings = tmp_path / "settings.json"
+
+    cli.install_mcp(settings=settings, transport="streamable-http",
+                    listen="127.0.0.1", port=8765)
+
+    assert settings.stat().st_mode & 0o777 == 0o600
+
+
+def test_install_mcp_backup_is_owner_only(tmp_path, monkeypatch):
+    monkeypatch.setenv("NHJ_SHARED_SECRET", "s3cret")
+    settings = tmp_path / "settings.json"
+    settings.write_text(json.dumps({"mcpServers": {"other": {"url": "http://x"}}}))
+    settings.chmod(0o644)
+
+    cli.install_mcp(settings=settings, transport="streamable-http",
+                    listen="127.0.0.1", port=8765)
+
+    bak = settings.with_suffix(".json.pre-nhj-mcp.bak")
+    assert bak.stat().st_mode & 0o777 == 0o600
+
+
+def test_set_env_vars_keeps_env_owner_only(tmp_path):
+    env = tmp_path / ".env"
+    cli._set_env_vars(env, {"NHJ_TTS_URL": "http://127.0.0.1:9992"})
+    assert env.stat().st_mode & 0o777 == 0o600
+    cli._set_env_vars(env, {"NHJ_TTS_URL": "http://127.0.0.1:9993"})   # rewrite keeps it
+    assert env.stat().st_mode & 0o777 == 0o600
+
+
+def test_stop_services_kill_patterns_are_anchored(monkeypatch):
+    """pkill -f patterns must match NHJ's own processes, not any cmdline that
+    merely mentions a module path (an editor, a tail -f)."""
+    import re
+    calls = []
+    monkeypatch.setattr("shutil.which", lambda name: "/usr/bin/pkill" if name == "pkill" else None)
+    monkeypatch.setattr(cli.subprocess, "run", lambda cmd, **kw: calls.append(cmd))
+
+    cli._stop_nhj_services()
+
+    pats = [c[2] for c in calls if c[:2] == ["pkill", "-f"]]
+    assert pats, "expected pkill calls"
+    real_cmdlines = [
+        "/x/.venv/bin/python -m nhj.tts_server --port 9992",
+        "/x/.venv/bin/python3.12 -m nhj.mcp_server",
+        "/x/.venv/bin/python -m nhj.worker",
+        "NHJ muzak",
+        "NHJ LLM",
+        "llama-server -m /models/ocker-bogan-nano-Q4_K_M.gguf --port 9991",
+    ]
+    for cmdline in real_cmdlines:
+        assert any(re.search(p, cmdline) for p in pats), f"no pattern matches {cmdline!r}"
+    innocent = [
+        "tail -f /projects/nhj-live/src/nhj/tts_server.py",
+        "vim src/nhj/worker.py",
+        "grep -r nhj.mcp_server /projects",
+    ]
+    for cmdline in innocent:
+        assert not any(re.search(p, cmdline) for p in pats), f"pattern hits {cmdline!r}"
+
+
+# ---------------------------------------------------------------------------
+# Source-archive checksum verification (security audit 2026-11-29)
+# ---------------------------------------------------------------------------
+
+def _bootstrap_archive(tmp_path):
+    source = tmp_path / "not-happy-jan-main"
+    source.mkdir()
+    (source / "install.sh").write_text(_INSTALL_SH.read_text())
+    (source / "pyproject.toml").write_text("[project]\nname = 'not-happy-jan'\n")
+    archive = tmp_path / "source.tar.gz"
+    with tarfile.open(archive, "w:gz") as tf:
+        tf.add(source, arcname=source.name)
+    return archive
+
+
+def _run_piped_installer(tmp_path, archive, extra_env):
+    env = {
+        "HOME": str(tmp_path / "home"),
+        "PATH": "/opt/homebrew/bin:/usr/bin:/bin",
+        "NHJ_SOURCE_ARCHIVE": archive.as_uri(),
+    }
+    env.update(extra_env)
+    return subprocess.run(
+        ["bash", "-s", "--", "--help"],
+        input=_INSTALL_SH.read_text(),
+        cwd=tmp_path, env=env, capture_output=True, text=True,
+    )
+
+
+def test_install_sh_rejects_archive_with_wrong_checksum(tmp_path):
+    archive = _bootstrap_archive(tmp_path)
+    result = _run_piped_installer(tmp_path, archive, {"NHJ_SOURCE_SHA256": "0" * 64})
+    assert result.returncode != 0
+    assert "checksum mismatch" in result.stderr
+
+
+def test_install_sh_accepts_archive_with_matching_checksum(tmp_path):
+    import hashlib
+    archive = _bootstrap_archive(tmp_path)
+    digest = hashlib.sha256(archive.read_bytes()).hexdigest()
+    result = _run_piped_installer(tmp_path, archive, {"NHJ_SOURCE_SHA256": digest})
+    assert result.returncode == 0, result.stderr
+    assert "Usage: bash install.sh" in result.stdout

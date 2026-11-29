@@ -171,7 +171,7 @@ _DEFAULT_INTENTS = {
     "celebrate": {"haptic": 10, "icon": "celebrate", "sound": "win",         "label": "Celebration"},
     "step":      {"haptic": 6,  "icon": "progress",  "sound": None,          "label": "Progress"},
 }
-_DEFAULT_ADAPTER_ORDER = ["haptic", "lametric", "ulanzi", "esp32", "audio"]
+_DEFAULT_ADAPTER_ORDER = ["haptic", "ulanzi", "esp32", "audio"]
 
 
 def get() -> dict:

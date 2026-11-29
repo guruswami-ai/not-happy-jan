@@ -22,7 +22,7 @@ mouse or a flash on a pixel display to match — all running **100% on your own 
 - 🎷 **Hold music** plays while the agent is busy, and pauses the instant it's done — a zero-attention "still working / finished" signal.
 - 👩 **Jan** (reception) handles the routine "all done". 🧑‍💼 **Bazza** (middle management) escalates warnings. 📣 **Karren** (the manager) takes over when it all breaks — she is *NOT. HAPPY. JAN.*
 - 🎚️ **Tune each character** — boganism, competence, chaos — just by asking Claude in plain language.
-- 📟 **Fan out across devices** you already have: a haptic mouse, $60 pixel clocks, a LaMetric, even a physical bell — or nothing but your speakers.
+- 📟 **Fan out across devices** you already have: a haptic mouse, $60 pixel clocks, even a physical bell — or nothing but your speakers.
 
 ## How it works
 

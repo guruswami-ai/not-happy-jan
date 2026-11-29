@@ -91,7 +91,6 @@ modes:
 # Each adapter is enabled only if its required config is present.
 adapters:
   - haptic      # Logitech MX Master HID++ — enabled if device detected
-  - lametric    # LaMetric Time — enabled if LAMETRIC_DEVICE_IP set
   - ulanzi      # ULANZI TC001 — enabled if ULANZI_DEVICE_IP set
   - esp32       # ESP32 bell — enabled if ESP32_BELL_URL set
   - claky       # Vestaboard — enabled if claky.url (+ token env) or claky.host is set
@@ -196,7 +195,7 @@ haptic:
     err:       { waveform: angry_alert,      repeat: 2 }   # sharp double-jab
     attn:      { waveform: ringing,          repeat: 3 }   # insistent "look at me"
 
-# Intent → LaMetric/Divoom icon + sound, and the human label.
+# Intent → display icon + sound, and the human label.
 intents:
   ok:
     icon: ok
