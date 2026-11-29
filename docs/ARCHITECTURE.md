@@ -87,7 +87,7 @@ flowchart TD
 
     subgraph CHAIN["adapter chain (per-adapter isolated)"]
         H[haptic — HID++] 
-        D[displays — AWTRIX/LaMetric/Divoom over MQTT/HTTP]
+        D[displays — AWTRIX/Divoom over MQTT/HTTP]
         A[audio adapter]
     end
 
@@ -245,7 +245,7 @@ another, especially the audio at the end of the chain):
 - **`haptic`** — Logitech MX Master firmware haptics over HID++ (auto-discovered).
 - **`ulanzi`** — Ulanzi TC001 / AWTRIX 3 LED matrices over **MQTT** (fire-and-forget,
   offline displays simply miss it) or HTTP.
-- **`lametric`, `divoom`, `esp32_bell`** — additional pixel/bell endpoints.
+- **`divoom`, `esp32_bell`** — additional pixel/bell endpoints.
 - **`audio`** — the TTS/bank path above.
 
 > **Transferable pattern:** a thin capability interface + an isolated dispatch loop gives

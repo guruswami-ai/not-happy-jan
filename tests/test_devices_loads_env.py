@@ -1,6 +1,6 @@
 """Regression: `nhj devices` must load the .env before resolving adapters.
 
-Display/haptic adapters read their device targets from env vars (ULANZI_*, LAMETRIC_*, …).
+Display/haptic adapters read their device targets from env vars (ULANZI_*, DIVOOM_*, …).
 The command used to call load_adapters() without loading .env, so env-configured adapters
 reported unavailable and the table showed audio alone — making a working install look broken."""
 from __future__ import annotations

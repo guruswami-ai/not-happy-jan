@@ -31,7 +31,7 @@ The presence or absence of music is a **zero-attention "still working / done" si
 | 📣 **Karren** — the manager | it broke / something urgent | *NOT. HAPPY. JAN.* |
 
 It fans the same event out across **every channel you have** — the cloned voice on your
-speakers, a buzz on a haptic mouse, a tile on a [pixel display](integration.md), a LaMetric,
+speakers, a buzz on a haptic mouse, a tile on a [pixel display](integration.md),
 even a physical bell — or nothing but your speakers if that's all you've got.
 
 → Meet them properly: **[Characters & dials](characters.md)** · see it move: **[Watch the demo](watch-the-demo.md)**
