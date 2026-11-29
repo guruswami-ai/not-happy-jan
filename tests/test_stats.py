@@ -294,6 +294,52 @@ def test_reset_removes_every_retained_file():
     assert S.reset() == []                               # idempotent
 
 
+# ---- rendering keeps measurement text intact -------------------------------
+def _blocks_text(summ: dict) -> str:
+    """Render the tables the way the CLI does, to text, so markup damage is visible to an assert."""
+    import io
+
+    from rich.console import Console
+    buf = io.StringIO()
+    console = Console(file=buf, width=220)
+    for block in S.render(summ):
+        console.print(block)
+    return buf.getvalue()
+
+
+def test_a_budget_verdict_naming_an_engine_keeps_the_engine():
+    """rich reads `[audiocpp]` as a style tag and eats it.
+
+    Every gated engine figure is spelled `render[audiocpp]_p95_ms`, so unescaped markup printed a
+    regression as `render_p95_ms` — hiding which engine regressed, which is the only reason the figures
+    are split by engine at all. Found in the live output of `nhj stats --save-baseline`, not in a test.
+    """
+    summ = S.summarise()
+    summ["regression_failures"] = ["render[audiocpp]_p95_ms +38 % past baseline "
+                                   "(2000.0 ms -> 2760.0 ms)"]
+    assert "render[audiocpp]_p95_ms" in _blocks_text(summ)
+
+
+def test_engine_failure_text_keeps_its_engine_name():
+    """Failure text is verbatim upstream text, and this codebase writes engine names into messages with
+    rich markup around them, so a captured line can arrive looking like markup: rich printed
+    `HTTP 500 from [audiocpp] upstream` as `HTTP 500 from  upstream`, losing the engine.
+
+    (rich only damages tag-shaped text — `[Errno 111]` and `[2]` come through literally, which is why the
+    first version of this test proved nothing.)
+    """
+    S.record_voice("none", "audiocpp", ladder_s=0.5, render_s=0.4,
+                   error="HTTP 500 from [audiocpp] upstream")
+    assert "HTTP 500 from [audiocpp] upstream" in _blocks_text(S.summarise())
+
+
+def test_cli_baseline_echo_lists_the_engine_key_in_full():
+    S.record_voice("synth", "audiocpp", ladder_s=1.2, render_s=1.1)
+    r = _invoke("--save-baseline")
+    assert r.exit_code == 0, r.output
+    assert "render[audiocpp]_p95_ms" in r.output
+
+
 # ---- the CLI surface -------------------------------------------------------
 def _invoke(*args):
     from typer.testing import CliRunner

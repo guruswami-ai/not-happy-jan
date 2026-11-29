@@ -10,6 +10,7 @@ from pathlib import Path
 
 import typer
 from rich.console import Console
+from rich.markup import escape
 from rich.table import Table
 
 from nhj import resources
@@ -910,13 +911,15 @@ def stats(
         except OSError as e:
             # Arming the gate is the whole point of this flag. Saying "saved" over a failed write leaves
             # a host passing --check because it has no baseline to compare against.
-            app.print(f"[red]baseline NOT saved[/red] {e}")
+            app.print(f"[red]baseline NOT saved[/red] {escape(str(e))}")
             raise typer.Exit(1)
         if not payload["numbers"]:
             app.print("[yellow]nothing to record[/yellow] — no measured numbers in the window yet.")
             raise typer.Exit(1)
+        # escape(): these are measurement keys, and engine keys are spelled `render[audiocpp]_p95_ms`.
+        # rich reads the brackets as a style tag and silently prints `render_p95_ms`.
         app.print(f"[green]baseline saved[/green] {len(payload['numbers'])} figure(s): "
-                  f"{', '.join(sorted(payload['numbers']))}")
+                  f"{escape(', '.join(sorted(payload['numbers'])))}")
         return
 
     if json_out:
@@ -934,7 +937,7 @@ def stats(
             if json_out:
                 typer.echo(f"BUDGET {f}", err=True)
             else:
-                app.print(f"[red]BUDGET[/red] {f}")
+                app.print(f"[red]BUDGET[/red] {escape(f)}")
         if fails:
             raise typer.Exit(1)
 
